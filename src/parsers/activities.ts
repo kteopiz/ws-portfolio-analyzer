@@ -8,7 +8,7 @@ import {
   type ParseResult,
 } from './csv-utils.js';
 
-// Wealthsimple activity report columns, with optional blank values converted to null.
+// Wealthsimple activity columns after numeric conversion by Papa Parse.
 export interface ActivitiesRow {
   effective_date: string;
   effective_time: string;
@@ -23,10 +23,10 @@ export interface ActivitiesRow {
   symbol: string;
   name: string;
   currency: string;
-  quantity: string;
-  unit_price: string;
-  commission: string;
-  net_cash_amount: string;
+  quantity: number;
+  unit_price: number | null;
+  commission: number | null;
+  net_cash_amount: number;
 }
 
 export type ActivitiesParseResult = ParseResult<ActivitiesRow[]>;
@@ -84,6 +84,23 @@ const requiredDividendsFields: (keyof ActivitiesRow)[] = [
   'net_cash_amount',
 ];
 
+const numericActivitiesFields = {
+  quantity: true,
+  unit_price: true,
+  commission: true,
+  net_cash_amount: true,
+} satisfies Partial<Record<keyof ActivitiesRow, boolean>>;
+
+function hasValidActivityFieldType(field: keyof ActivitiesRow, value: unknown): boolean {
+  if (field in numericActivitiesFields) {
+    return (
+      (typeof value === 'number' && Number.isFinite(value)) ||
+      (value === null && (field === 'unit_price' || field === 'commission'))
+    );
+  }
+  return typeof value === 'string';
+}
+
 function isActivityRow(value: unknown): value is ActivitiesRow {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -91,8 +108,7 @@ function isActivityRow(value: unknown): value is ActivitiesRow {
 
   const row = value as Record<string, unknown>;
 
-  // CSV values remain strings because dynamic typing is not enabled. May change in future.
-  return requiredActivitiesFields.every((field) => typeof row[field] === 'string');
+  return requiredActivitiesFields.every((field) => hasValidActivityFieldType(field, row[field]));
 }
 
 /** Checks a YYYY-MM-DD date, including whether the calendar date exists. */
@@ -113,6 +129,7 @@ export function parseActivitiesFile(fileBufferString: string): ActivitiesParseRe
   const { data, errors, meta } = Papa.parse<ActivitiesRow>(fileBufferString, {
     header: true,
     skipEmptyLines: true,
+    dynamicTyping: numericActivitiesFields,
   });
 
   const reject = (parsingError: string): ActivitiesParseResult => ({
@@ -153,7 +170,7 @@ export function parseActivitiesFile(fileBufferString: string): ActivitiesParseRe
   };
 }
 
-function validateActivitiesReport(rows: unknown[]): ActivityRowIssues[] {
+export function validateActivitiesReport(rows: unknown[]): ActivityRowIssues[] {
   const issues: ActivityRowIssues[] = [];
 
   for (const [index, row] of rows.entries()) {
@@ -161,15 +178,26 @@ function validateActivitiesReport(rows: unknown[]): ActivityRowIssues[] {
       const values =
         typeof row === 'object' && row !== null ? (row as Record<string, unknown>) : {};
       const invalidFields = requiredActivitiesFields.filter(
-        (field) => typeof values[field] !== 'string',
+        (field) => !hasValidActivityFieldType(field, values[field]),
       );
+      const invalidStringFields = invalidFields.filter(
+        (field) => !(field in numericActivitiesFields),
+      );
+      const invalidNumberFields = invalidFields.filter((field) => field in numericActivitiesFields);
+      const messages: string[] = [];
+      if (invalidStringFields.length > 0) {
+        messages.push(`Expected string values for: ${invalidStringFields.join(', ')}`);
+      }
+      if (invalidNumberFields.length > 0) {
+        messages.push(`Expected finite numeric values for: ${invalidNumberFields.join(', ')}`);
+      }
 
       issues.push({
         record: index + 1,
         fieldIssues: {
           fields: invalidFields,
           code: 'INVALID_TYPE',
-          message: 'Expected string values for all activity fields',
+          message: messages.join('. '),
         },
         timestampIssues: [],
       });
@@ -220,7 +248,10 @@ function validateActivitiesRequiredFields(row: ActivitiesRow): ActivityFieldIssu
       };
   }
 
-  const emptyRequiredFields = requiredFields.filter((field) => row[field].trim() === '');
+  const emptyRequiredFields = requiredFields.filter((field) => {
+    const value = row[field];
+    return value === null || (typeof value === 'string' && value.trim() === '');
+  });
 
   if (emptyRequiredFields.length === 0) {
     return null;

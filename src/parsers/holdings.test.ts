@@ -15,6 +15,7 @@ import {
   csvWithMissingFooter,
   csvWithNoHoldingData,
   csvWithMalformedRow,
+  reportWithInvalidQuantityType,
 } from '../test-fixtures/holdings.js';
 
 test('empty file input', () => {
@@ -107,5 +108,18 @@ test('reports the field-count error for a malformed record', () => {
   expect(parseHoldingsFile(csvWithMalformedRow)).toMatchObject({
     ok: false,
     parsingError: 'CSV record 2 has fewer columns than the header',
+  });
+});
+
+// Tests columns by dynamicTyping from Papaparse
+// Ensures non-numeric inputs for columns with an expected numeric input are caught for all kinds of dynamicTyping
+test.each([
+  ['null', ''],
+  ['boolean', 'true'],
+  ['string', 'abc'],
+])('rejects a numeric field parsed as %s', (_type, quantity) => {
+  expect(parseHoldingsFile(reportWithInvalidQuantityType(quantity))).toMatchObject({
+    ok: false,
+    parsingError: 'CSV record 1 is malformed',
   });
 });

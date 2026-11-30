@@ -21,7 +21,7 @@ const activityHeaders: (keyof ActivitiesRow)[] = [
   'net_cash_amount',
 ];
 
-const trade: ActivitiesRow = {
+export const validNormalizedActivity: ActivitiesRow = {
   effective_date: '2024-02-29',
   effective_time: '09:30:00',
   settlement_date: '2024-03-01',
@@ -35,18 +35,20 @@ const trade: ActivitiesRow = {
   symbol: 'DEMO',
   name: 'Demo Company',
   currency: 'CAD',
-  quantity: '2.5',
-  unit_price: '20',
-  commission: '0',
-  net_cash_amount: '-50',
+  quantity: 2.5,
+  unit_price: 20,
+  commission: 0,
+  net_cash_amount: -50,
 };
+
+const trade = validNormalizedActivity;
 
 const sell: ActivitiesRow = {
   ...trade,
   activity_sub_type: 'SELL',
   description: 'Sale of Demo Company',
   direction: 'SELL',
-  net_cash_amount: '50',
+  net_cash_amount: 50,
 };
 
 const dividend: ActivitiesRow = {
@@ -56,9 +58,9 @@ const dividend: ActivitiesRow = {
   description: 'Dividend from Demo Company',
   settlement_date: '',
   direction: '',
-  unit_price: '',
-  commission: '',
-  net_cash_amount: '1.25',
+  unit_price: null,
+  commission: null,
+  net_cash_amount: 1.25,
 };
 
 const moneyMovement: ActivitiesRow = {
@@ -70,21 +72,23 @@ const moneyMovement: ActivitiesRow = {
   direction: '',
   symbol: '',
   name: '',
-  quantity: '0',
-  unit_price: '',
-  commission: '',
-  net_cash_amount: '100',
+  quantity: 0,
+  unit_price: null,
+  commission: null,
+  net_cash_amount: 100,
 };
 
 function escapeCell(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
-function record(row: ActivitiesRow, headers = activityHeaders): string {
-  return headers.map((field) => escapeCell(row[field])).join(',');
+type ActivityCsvRow = Record<keyof ActivitiesRow, string | number | boolean | null>;
+
+function record(row: ActivityCsvRow, headers = activityHeaders): string {
+  return headers.map((field) => escapeCell(String(row[field] ?? ''))).join(',');
 }
 
-function report(rows: ActivitiesRow[], headers = activityHeaders): string {
+function report(rows: ActivityCsvRow[], headers = activityHeaders): string {
   return [headers.join(','), ...rows.map((row) => record(row, headers))].join('\n');
 }
 
@@ -128,15 +132,13 @@ export const csvWithUnknownActivityType = report([{ ...trade, activity_type: 'Un
 export const csvWithEmptyActivityType = report([{ ...trade, activity_type: '' }]);
 export const csvWithWhitespaceActivityType = report([{ ...trade, activity_type: ' \t ' }]);
 export const csvWithTradeMissingRequiredValues = report([
-  { ...trade, symbol: '', settlement_date: '', quantity: '', commission: '' },
+  { ...trade, symbol: '', settlement_date: '', commission: null },
 ]);
 export const csvWithDividendMissingRequiredValues = report([{ ...dividend, symbol: '', name: '' }]);
 export const csvWithMoneyMovementMissingRequiredValues = report([
-  { ...moneyMovement, account_id: '', currency: '', net_cash_amount: '' },
+  { ...moneyMovement, account_id: '', currency: '' },
 ]);
-export const csvWithWhitespaceRequiredValues = report([
-  { ...trade, symbol: '   ', quantity: '\t' },
-]);
+export const csvWithWhitespaceRequiredValues = report([{ ...trade, symbol: '   ' }]);
 
 export const csvWithInvalidEffectiveDate = report([{ ...trade, effective_date: '2023-02-29' }]);
 export const csvWithInvalidEffectiveDateFormat = report([
@@ -166,7 +168,7 @@ export const csvWithMultipleInvalidRows = report([
   dividend,
   { ...trade, effective_date: '2023-02-29' },
   moneyMovement,
-  { ...trade, quantity: '', effective_time: '25:00:00' },
+  { ...trade, commission: null, effective_time: '25:00:00' },
 ]);
 
 export const expectedParsedActivitiesWithQuotedFields: ActivitiesRow[] = [
@@ -175,3 +177,10 @@ export const expectedParsedActivitiesWithQuotedFields: ActivitiesRow[] = [
 export const csvWithQuotedFields = report(expectedParsedActivitiesWithQuotedFields);
 export const csvWithBlankLines = '\n' + validActivitiesCsv.replaceAll('\n', '\n\n') + '\n';
 export const csvWithCrlf = validActivitiesCsv.replaceAll('\n', '\r\n');
+
+export function reportWithActivityNumericValue(
+  field: 'quantity' | 'unit_price' | 'commission' | 'net_cash_amount',
+  value: string,
+): string {
+  return report([{ ...trade, [field]: value }]);
+}

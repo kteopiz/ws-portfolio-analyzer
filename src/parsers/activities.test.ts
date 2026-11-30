@@ -1,8 +1,84 @@
 import { expect, test } from 'vitest';
-import { parseActivitiesFile } from './activities.js';
+import { parseActivitiesFile, validateActivitiesReport } from './activities.js';
 import * as fixtures from '../test-fixtures/activities.js';
 
-test('parses buys, sells, dividends, and money movements as strings', () => {
+test.each([
+  ['quantity', ''],
+  ['quantity', 'true'],
+  ['quantity', 'abc'],
+  ['net_cash_amount', ''],
+  ['net_cash_amount', 'true'],
+  ['net_cash_amount', 'abc'],
+  ['unit_price', 'true'],
+  ['unit_price', 'abc'],
+  ['commission', 'true'],
+  ['commission', 'abc'],
+] as const)('rejects invalid numeric input %j in %s', (field, value) => {
+  expect(parseActivitiesFile(fixtures.reportWithActivityNumericValue(field, value))).toMatchObject({
+    ok: false,
+    parsingError: 'Some activity rows need correction',
+    issues: [
+      {
+        record: 1,
+        fieldIssues: {
+          fields: [field],
+          code: 'INVALID_TYPE',
+          message: `Expected finite numeric values for: ${field}`,
+        },
+        timestampIssues: [],
+      },
+    ],
+  });
+});
+
+test.each(['unit_price', 'commission'] as const)('requires %s for trades', (field) => {
+  expect(parseActivitiesFile(fixtures.reportWithActivityNumericValue(field, ''))).toMatchObject({
+    ok: false,
+    issues: [
+      {
+        record: 1,
+        fieldIssues: { fields: [field], code: 'REQUIRED_FIELD' },
+        timestampIssues: [],
+      },
+    ],
+  });
+});
+
+test.each([
+  {
+    overrides: { symbol: 123, name: false },
+    fields: ['symbol', 'name'],
+    message: 'Expected string values for: symbol, name',
+  },
+  {
+    overrides: { quantity: 'abc', net_cash_amount: true },
+    fields: ['quantity', 'net_cash_amount'],
+    message: 'Expected finite numeric values for: quantity, net_cash_amount',
+  },
+  {
+    overrides: { symbol: 123, quantity: 'abc' },
+    fields: ['symbol', 'quantity'],
+    message: 'Expected string values for: symbol. Expected finite numeric values for: quantity',
+  },
+])('reports invalid types: $message', ({ overrides, fields, message }) => {
+  expect(validateActivitiesReport([{ ...fixtures.validNormalizedActivity, ...overrides }])).toEqual(
+    [
+      {
+        record: 1,
+        fieldIssues: { fields, code: 'INVALID_TYPE', message },
+        timestampIssues: [],
+      },
+    ],
+  );
+});
+
+test.each([NaN, Infinity, -Infinity])('rejects non-finite quantity %s', (quantity) => {
+  expect(
+    validateActivitiesReport([{ ...fixtures.validNormalizedActivity, quantity }]),
+  ).toMatchObject([{ record: 1, fieldIssues: { fields: ['quantity'], code: 'INVALID_TYPE' } }]);
+});
+
+test('parses buys, sells, dividends, and money movements with normalized numeric values', () => {
   expect(parseActivitiesFile(fixtures.validActivitiesCsv)).toEqual({
     ok: true,
     data: fixtures.expectedParsedActivities,
@@ -133,7 +209,7 @@ test('reports all empty trade requirements', () => {
       {
         record: 1,
         fieldIssues: {
-          fields: ['settlement_date', 'symbol', 'quantity', 'commission'],
+          fields: ['settlement_date', 'symbol', 'commission'],
           code: 'REQUIRED_FIELD',
         },
         timestampIssues: [],
@@ -166,7 +242,7 @@ test('reports empty money movement requirements', () => {
       {
         record: 1,
         fieldIssues: {
-          fields: ['account_id', 'currency', 'net_cash_amount'],
+          fields: ['account_id', 'currency'],
           code: 'REQUIRED_FIELD',
         },
         timestampIssues: [],
@@ -183,7 +259,7 @@ test('treats whitespace-only required values as empty', () => {
     issues: [
       {
         record: 1,
-        fieldIssues: { fields: ['symbol', 'quantity'], code: 'REQUIRED_FIELD' },
+        fieldIssues: { fields: ['symbol'], code: 'REQUIRED_FIELD' },
         timestampIssues: [],
       },
     ],
@@ -325,7 +401,7 @@ test('groups both validators by record and continues past valid and invalid rows
       },
       {
         record: 5,
-        fieldIssues: { fields: ['quantity'], code: 'REQUIRED_FIELD' },
+        fieldIssues: { fields: ['commission'], code: 'REQUIRED_FIELD' },
         timestampIssues: [{ field: 'effective_time', code: 'INVALID_TIME' }],
       },
     ],

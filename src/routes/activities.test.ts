@@ -116,7 +116,7 @@ describe('POST /api/activities', () => {
         {
           record: 5,
           fieldIssues: {
-            fields: ['quantity'],
+            fields: ['commission'],
             code: 'REQUIRED_FIELD',
             message: 'Required values empty',
           },

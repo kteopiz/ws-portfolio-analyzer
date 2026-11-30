@@ -62,21 +62,28 @@ export const expectedParsedHoldings = [
     MIC: 'XTSE',
     Name: 'Demo Company',
     'Security Type': 'EQUITY',
-    Quantity: '2.5',
+    Quantity: 2.5,
     'Position Direction': 'LONG',
-    'Market Price': '20',
+    'Market Price': 20,
     'Market Price Currency': 'CAD',
-    'Book Value (CAD)': '45',
+    'Book Value (CAD)': 45,
     'Book Value Currency (CAD)': 'CAD',
-    'Book Value (Market)': '45',
+    'Book Value (Market)': 45,
     'Book Value Currency (Market)': 'CAD',
-    'Market Value': '50',
+    'Market Value': 50,
     'Market Value Currency': 'CAD',
-    'Market Unrealized Returns': '5',
+    'Market Unrealized Returns': 5,
     'Market Unrealized Returns Currency': 'CAD',
   },
   { 'Account Name': timestampRecord },
 ];
+
+export function reportWithInvalidQuantityType(quantity: string): string {
+  const fields = holdingFields.map((value, index) =>
+    holdingsHeaders[index] === 'Quantity' ? quantity : value,
+  );
+  return [holdingsHeader, fields.join(','), '', timestampRecord].join('\n');
+}
 
 // TooFewFields and TooManyFields. Both affect data record index 0 (displayed as 1).
 export const csvWithTooFewFields = [
@@ -136,7 +143,7 @@ export const csvWithMissingFooter = [holdingsHeader, holdingRecord].join('\n');
 export const csvWithNoHoldingData = [holdingsHeader, '', timestampRecord].join('\n');
 
 // A short, unrelated record is malformed and surfaces TooFewFields first.
-// The generic malformed-record fallback is masked by field-count errors for CSV input.
+// Field-count errors take priority over the generic malformed-record fallback here.
 export const csvWithMalformedRow = [
   holdingsHeader,
   holdingRecord,

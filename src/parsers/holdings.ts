@@ -2,7 +2,7 @@ import Papa from 'papaparse';
 
 import { formatCsvError, type ParseResult } from './csv-utils.js';
 
-// Wealthsimple holdings report columns, before numeric values are converted.
+// Wealthsimple holdings columns after numeric conversion by Papa Parse.
 interface HoldingsRow {
   'Account Name': string;
   'Account Type': string;
@@ -13,17 +13,17 @@ interface HoldingsRow {
   MIC: string;
   Name: string;
   'Security Type': string;
-  Quantity: string;
+  Quantity: number;
   'Position Direction': string;
-  'Market Price': string;
+  'Market Price': number;
   'Market Price Currency': string;
-  'Book Value (CAD)': string;
+  'Book Value (CAD)': number;
   'Book Value Currency (CAD)': string;
-  'Book Value (Market)': string;
+  'Book Value (Market)': number;
   'Book Value Currency (Market)': string;
-  'Market Value': string;
+  'Market Value': number;
   'Market Value Currency': string;
-  'Market Unrealized Returns': string;
+  'Market Unrealized Returns': number;
   'Market Unrealized Returns Currency': string;
 }
 
@@ -66,12 +66,21 @@ const requiredHoldingsFields: (keyof HoldingsRow)[] = [
   'Market Unrealized Returns Currency',
 ];
 
+const numericHoldingsFields = {
+  Quantity: true,
+  'Market Price': true,
+  'Book Value (CAD)': true,
+  'Book Value (Market)': true,
+  'Market Value': true,
+  'Market Unrealized Returns': true,
+} satisfies Partial<Record<keyof HoldingsRow, boolean>>;
+
 /**
- * Checks that every expected holdings column contains a string.
- * This checks row structure, not whether field contents are valid.
+ * Checks that expected columns contain strings or finite numbers as appropriate.
+ * This checks field types, not their business meaning.
  *
  * @param value - Parsed CSV row to inspect.
- * @returns Whether the value matches the raw holdings row shape.
+ * @returns Whether the value matches the converted holdings row shape.
  */
 function isHoldingRow(value: unknown): value is HoldingsRow {
   if (typeof value !== 'object' || value === null) {
@@ -80,8 +89,12 @@ function isHoldingRow(value: unknown): value is HoldingsRow {
 
   const row = value as Record<string, unknown>;
 
-  // CSV values remain strings because dynamic typing is not enabled. May change in future.
-  return requiredHoldingsFields.every((field) => typeof row[field] === 'string');
+  return requiredHoldingsFields.every((field) => {
+    const value = row[field];
+    return field in numericHoldingsFields
+      ? typeof value === 'number' && Number.isFinite(value)
+      : typeof value === 'string';
+  });
 }
 
 /**
@@ -140,6 +153,7 @@ export function parseHoldingsFile(fileBufferString: string): HoldingsParseResult
   const { data, errors, meta } = Papa.parse<HoldingsRow | HoldingsDateRow>(fileBufferString, {
     header: true,
     skipEmptyLines: true,
+    dynamicTyping: numericHoldingsFields,
   });
 
   const reject = (parsingError: string): HoldingsParseResult => ({

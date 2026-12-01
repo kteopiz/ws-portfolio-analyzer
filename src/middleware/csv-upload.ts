@@ -3,13 +3,24 @@ import multer from 'multer';
 
 import { HttpError } from '../errors/http-error.js';
 
+const expectedUploadFields: multer.Field[] = [
+  {
+    name: 'holdings',
+    maxCount: 1,
+  },
+  {
+    name: 'activities',
+    maxCount: 1,
+  },
+];
+
 const storage = multer.memoryStorage();
 
 function fileFilter(_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) {
   if (file.mimetype !== 'text/csv') {
     return cb(
       new HttpError(
-        `Holdings upload rejected: unsupported MIME type "${file.mimetype}"`,
+        `Upload rejected: unsupported MIME type "${file.mimetype}"`,
         'Please upload a CSV file',
         415,
       ),
@@ -18,15 +29,13 @@ function fileFilter(_req: Request, file: Express.Multer.File, cb: multer.FileFil
   return cb(null, true);
 }
 
-type UploadType = 'holdings' | 'activities';
-
-export function csvUpload(type: UploadType) {
-  const maxSizeMiB = type === 'holdings' ? 2 << 20 : 5 << 20;
+export function csvUpload() {
+  const maxSizeFiveMiB = 5 << 20;
   const upload = multer({
-    limits: { fileSize: maxSizeMiB },
+    limits: { fileSize: maxSizeFiveMiB },
     storage: storage,
     fileFilter: fileFilter,
   });
 
-  return upload.single(type);
+  return upload.fields(expectedUploadFields);
 }

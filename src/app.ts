@@ -2,15 +2,13 @@ import express, { type Express, type ErrorRequestHandler } from 'express';
 import multer from 'multer';
 
 import { HttpError } from './errors/http-error.js';
-import { holdingsRouter } from './routes/holdings.js';
-import { activitiesRouter } from './routes/activities.js';
+import { uploadRouter } from './routes/uploads.js';
 
 export const app: Express = express();
 
 // Serve homepage
 app.use(express.static('public'));
-app.use('/api', holdingsRouter);
-app.use('/api', activitiesRouter);
+app.use('/api', uploadRouter);
 
 const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
   let errorMsg: string = 'Something went wrong. Please try again.';
@@ -28,9 +26,17 @@ const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
   else if (err instanceof multer.MulterError) {
     switch (err.code) {
       case 'LIMIT_FILE_SIZE':
-        // err.field is of type holdings | activities
-        errorMsg = `This file is too large, it must be less than ${err.field === 'holdings' ? 2 : 5} megabytes`;
+        errorMsg = 'Each file must be smaller than 5 MiB';
         statusCode = 413;
+        break;
+      case 'LIMIT_UNEXPECTED_FILE':
+        statusCode = 400;
+        if (err.field === 'holdings' || err.field === 'activities') {
+          errorMsg = `Only one ${err.field} file is allowed`;
+        } else {
+          errorMsg = `Unexpected file field: '${err.field}'`;
+        }
+        break;
     }
   }
 

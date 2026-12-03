@@ -92,7 +92,7 @@ uploadRouter.post('/uploads', csvUpload(), (req: Request, res: Response) => {
   // HOLDINGS
 
   // next issues to consider
-  // multi account? must select one
+  // multi account? must select one -> one must exist
   // spaces in date between holdings and acts -> must ideally end on the same date else flaws in snapshot
   //  - how to normalize dates for comparison
 
@@ -141,7 +141,23 @@ uploadRouter.post('/uploads', csvUpload(), (req: Request, res: Response) => {
       // smth error... unknown row got through
     }
   });
-  return res.status(200);
 
-  // valid data, time to do ticker validation
+  const unknownSymbols = new Map<string, { symbol: string; name: string }>();
+
+  activitiesResult.data.forEach((activity) => {
+    const { symbol, name, activity_type: activityType } = activity;
+
+    // Money movements without a security don't need ticker resolution.
+    if (activityType === 'MoneyMovement' && symbol.trim() === '' && name.trim() === '') {
+      return;
+    }
+
+    const key = createKey(symbol, name);
+
+    if (!holdingToSuffixSymbol.has(key)) {
+      unknownSymbols.set(key, { symbol, name });
+    }
+  });
+
+  return res.status(200).end();
 });

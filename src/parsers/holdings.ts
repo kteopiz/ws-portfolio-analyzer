@@ -82,7 +82,7 @@ const numericHoldingsFields = {
  * @param value - Parsed CSV row to inspect.
  * @returns Whether the value matches the converted holdings row shape.
  */
-function isHoldingRow(value: unknown): value is HoldingsRow {
+export function isHoldingRow(value: unknown): value is HoldingsRow {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -103,7 +103,7 @@ function isHoldingRow(value: unknown): value is HoldingsRow {
  * @param value - Parsed CSV row to inspect.
  * @returns Whether the row contains a report timestamp to validate.
  */
-function isHoldingsDateRow(value: unknown): value is HoldingsDateRow {
+export function isHoldingsDateRow(value: unknown): value is HoldingsDateRow {
   if (typeof value !== 'object' || value === null) {
     return false;
   }

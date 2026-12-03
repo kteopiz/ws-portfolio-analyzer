@@ -1,10 +1,35 @@
 import { Router, type Request, type Response } from 'express';
 
 import { csvUpload } from '../middleware/csv-upload.js';
-import { parseHoldingsFile, type HoldingsParseResult } from '../parsers/holdings.js';
+import {
+  isHoldingRow,
+  isHoldingsDateRow,
+  parseHoldingsFile,
+  type HoldingsParseResult,
+} from '../parsers/holdings.js';
 import { parseActivitiesFile, type ActivitiesParseResult } from '../parsers/activities.js';
 
 import { type ParseError } from 'papaparse';
+
+export const micToYahooSuffix = (mic: string): string | null => {
+  switch (mic) {
+    case 'XTSE':
+      return '.TO';
+    case 'XTSX':
+      return '.V';
+    case 'NEOE':
+      return '.NE';
+    case 'XCNQ':
+      return '.CN';
+    case 'XNYS':
+    case 'XNAS':
+    case 'BATS':
+      return '';
+    // Cash has no MIC
+    default:
+      return null;
+  }
+};
 
 export const uploadRouter = Router();
 
@@ -61,7 +86,62 @@ uploadRouter.post('/uploads', csvUpload(), (req: Request, res: Response) => {
     });
   }
 
-  return res
-    .status(200)
-    .json({ holdingsData: holdingsResult.data, activitiesData: activitiesResult.data });
+  const createKey = (rawSymbol: string, name: string): string =>
+    `${rawSymbol.trim().toUpperCase()}::${name.trim()}`;
+
+  // HOLDINGS
+
+  // next issues to consider
+  // multi account? must select one
+  // spaces in date between holdings and acts -> must ideally end on the same date else flaws in snapshot
+  //  - how to normalize dates for comparison
+
+  // shortcomings due to lack of data
+  // security type we know of "EQUITY", "CURRENCY", EXCHANGE_TRADED_FUND could be others
+
+  // TBD on how we will handle this
+  // const warnings = {};
+  // const erros = {};
+
+  const holdingToSuffixSymbol = new Map<string, string>();
+  let holdingTimestamp = '';
+  const currencies = new Map<[string, string], number>();
+
+  holdingsResult.data.forEach((holding) => {
+    if (isHoldingRow(holding)) {
+      const {
+        MIC,
+        Symbol,
+        Name,
+        Quantity,
+        'Security Type': securityType,
+        'Account Number': accountNumber,
+      } = holding;
+      if (securityType === 'CURRENCY') {
+        currencies.set([accountNumber, Symbol], Quantity);
+      } else if (['EQUITY', 'EXCHANGE_TRADED_FUND'].includes(securityType)) {
+        const key = createKey(Symbol, Name);
+        const yahooSuffix = micToYahooSuffix(MIC);
+        if (yahooSuffix === null) {
+          // if unknown MIC flag error to mark it -> want to know
+          // smth error...
+        } else {
+          const symbolWithSuffix = Symbol.endsWith(yahooSuffix) ? Symbol : Symbol + yahooSuffix;
+          holdingToSuffixSymbol.set(key, symbolWithSuffix);
+        }
+      } else {
+        // unknown security type... flag it to so we and user know we cannot/are not using it
+        // smth error...
+      }
+    } else if (isHoldingsDateRow(holding)) {
+      // TODO: Normalize this to be comparable to activities time stamp
+      holdingTimestamp = holding['Account Name'];
+    } else {
+      // defensive programming
+      // smth error... unknown row got through
+    }
+  });
+  return res.status(200);
+
+  // valid data, time to do ticker validation
 });

@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import type { Activity } from '../models/portfolio.js';
 
 import {
   formatCsvError,
@@ -9,7 +10,7 @@ import {
 } from './csv-utils.js';
 
 // Wealthsimple activity columns after numeric conversion by Papa Parse.
-export interface ActivitiesRow {
+export interface ActivitiesCsvRow {
   effective_date: string;
   effective_time: string;
   settlement_date: string;
@@ -29,9 +30,9 @@ export interface ActivitiesRow {
   net_cash_amount: number;
 }
 
-export type ActivitiesParseResult = ParseResult<ActivitiesRow[]>;
+export type ActivitiesParseResult = ParseResult<Activity[]>;
 
-const requiredActivitiesFields: (keyof ActivitiesRow)[] = [
+const requiredActivitiesFields: (keyof ActivitiesCsvRow)[] = [
   'effective_date',
   'effective_time',
   'settlement_date',
@@ -52,9 +53,9 @@ const requiredActivitiesFields: (keyof ActivitiesRow)[] = [
 ];
 
 // Fields that must contain non-empty values for each observed activity type.
-const requiredTradeFields: (keyof ActivitiesRow)[] = [...requiredActivitiesFields];
+const requiredTradeFields: (keyof ActivitiesCsvRow)[] = [...requiredActivitiesFields];
 
-const requiredMoneyMovementFields: (keyof ActivitiesRow)[] = [
+const requiredMoneyMovementFields: (keyof ActivitiesCsvRow)[] = [
   'effective_date',
   'effective_time',
   'account_id',
@@ -68,7 +69,7 @@ const requiredMoneyMovementFields: (keyof ActivitiesRow)[] = [
   'net_cash_amount',
 ];
 
-const requiredDividendsFields: (keyof ActivitiesRow)[] = [
+const requiredDividendsFields: (keyof ActivitiesCsvRow)[] = [
   'effective_date',
   'effective_time',
   'account_id',
@@ -89,9 +90,9 @@ const numericActivitiesFields = {
   unit_price: true,
   commission: true,
   net_cash_amount: true,
-} satisfies Partial<Record<keyof ActivitiesRow, boolean>>;
+} satisfies Partial<Record<keyof ActivitiesCsvRow, boolean>>;
 
-function hasValidActivityFieldType(field: keyof ActivitiesRow, value: unknown): boolean {
+function hasValidActivityFieldType(field: keyof ActivitiesCsvRow, value: unknown): boolean {
   if (field in numericActivitiesFields) {
     return (
       (typeof value === 'number' && Number.isFinite(value)) ||
@@ -101,7 +102,7 @@ function hasValidActivityFieldType(field: keyof ActivitiesRow, value: unknown): 
   return typeof value === 'string';
 }
 
-function isActivityRow(value: unknown): value is ActivitiesRow {
+function isActivityRow(value: unknown): value is ActivitiesCsvRow {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -121,12 +122,34 @@ function isValidActivityDate(date: string): boolean {
   return !Number.isNaN(midnight.getTime()) && midnight.toISOString().slice(0, 10) === date;
 }
 
+function normalizeActivity(row: ActivitiesCsvRow): Activity {
+  return {
+    effectiveDate: row.effective_date,
+    effectiveTime: row.effective_time,
+    settlementDate: row.settlement_date,
+    accountId: row.account_id,
+    accountName: row.account_name,
+    accountType: row.account_type,
+    activityType: row.activity_type,
+    activitySubType: row.activity_sub_type,
+    description: row.description,
+    direction: row.direction,
+    symbol: row.symbol,
+    name: row.name,
+    currency: row.currency,
+    quantity: row.quantity,
+    unitPrice: row.unit_price,
+    commission: row.commission,
+    netCashAmount: row.net_cash_amount,
+  };
+}
+
 export function parseActivitiesFile(fileBufferString: string): ActivitiesParseResult {
   if (fileBufferString.trim() === '') {
     return { ok: false, diagnostics: [], parsingError: 'The CSV file is empty' };
   }
 
-  const { data, errors, meta } = Papa.parse<ActivitiesRow>(fileBufferString, {
+  const { data, errors, meta } = Papa.parse<ActivitiesCsvRow>(fileBufferString, {
     header: true,
     skipEmptyLines: true,
     dynamicTyping: numericActivitiesFields,
@@ -166,7 +189,7 @@ export function parseActivitiesFile(fileBufferString: string): ActivitiesParseRe
   }
   return {
     ok: true,
-    data: data,
+    data: data.map(normalizeActivity),
   };
 }
 
@@ -218,8 +241,8 @@ export function validateActivitiesReport(rows: unknown[]): ActivityRowIssues[] {
   return issues;
 }
 
-function validateActivitiesRequiredFields(row: ActivitiesRow): ActivityFieldIssue | null {
-  let requiredFields: (keyof ActivitiesRow)[];
+function validateActivitiesRequiredFields(row: ActivitiesCsvRow): ActivityFieldIssue | null {
+  let requiredFields: (keyof ActivitiesCsvRow)[];
 
   if (row.activity_type.trim() === '') {
     return {
@@ -266,7 +289,7 @@ function validateActivitiesRequiredFields(row: ActivitiesRow): ActivityFieldIssu
 
 const activityTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
 
-function validateActivityTimestamps(row: ActivitiesRow): ActivityTimestampIssue[] {
+function validateActivityTimestamps(row: ActivitiesCsvRow): ActivityTimestampIssue[] {
   const issues: ActivityTimestampIssue[] = [];
   if (row.effective_date.trim() !== '' && !isValidActivityDate(row.effective_date)) {
     issues.push({

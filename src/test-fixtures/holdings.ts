@@ -1,3 +1,5 @@
+import type { HoldingsReport } from '../models/portfolio.js';
+
 // Synthetic holdings reports shared by parser and upload tests.
 const holdingsHeaders = [
   'Account Name',
@@ -51,32 +53,34 @@ const holdingRecord = holdingFields.join(',');
 const timestampRecord = 'As of 2026-10-20 16:30 GMT-04:00';
 
 export const validHoldingsCsv = [holdingsHeader, holdingRecord, '', timestampRecord].join('\n');
-export const expectedParsedHoldings = [
-  {
-    'Account Name': 'Practice TFSA',
-    'Account Type': 'TFSA',
-    'Account Classification': 'Trade',
-    'Account Number': 'TEST-ACCOUNT-001',
-    Symbol: 'DEMO',
-    Exchange: 'TSX',
-    MIC: 'XTSE',
-    Name: 'Demo Company',
-    'Security Type': 'EQUITY',
-    Quantity: 2.5,
-    'Position Direction': 'LONG',
-    'Market Price': 20,
-    'Market Price Currency': 'CAD',
-    'Book Value (CAD)': 45,
-    'Book Value Currency (CAD)': 'CAD',
-    'Book Value (Market)': 45,
-    'Book Value Currency (Market)': 'CAD',
-    'Market Value': 50,
-    'Market Value Currency': 'CAD',
-    'Market Unrealized Returns': 5,
-    'Market Unrealized Returns Currency': 'CAD',
-  },
-  { 'Account Name': timestampRecord },
-];
+export const expectedParsedHoldings: HoldingsReport = {
+  holdings: [
+    {
+      accountName: 'Practice TFSA',
+      accountType: 'TFSA',
+      accountClassification: 'Trade',
+      accountId: 'TEST-ACCOUNT-001',
+      symbol: 'DEMO',
+      exchange: 'TSX',
+      mic: 'XTSE',
+      name: 'Demo Company',
+      securityType: 'EQUITY',
+      quantity: 2.5,
+      positionDirection: 'LONG',
+      marketPrice: 20,
+      marketPriceCurrency: 'CAD',
+      bookValueCad: 45,
+      bookValueCurrencyCad: 'CAD',
+      bookValueMarket: 45,
+      bookValueCurrencyMarket: 'CAD',
+      marketValue: 50,
+      marketValueCurrency: 'CAD',
+      marketUnrealizedReturns: 5,
+      marketUnrealizedReturnsCurrency: 'CAD',
+    },
+  ],
+  snapshotTimestamp: timestampRecord,
+};
 
 export function reportWithInvalidQuantityType(quantity: string): string {
   const fields = holdingFields.map((value, index) =>

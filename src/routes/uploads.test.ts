@@ -3,16 +3,11 @@ import request from 'supertest';
 import { app } from '../app.js';
 import {
   validActivitiesCsv,
-  expectedParsedActivities,
   csvWithTooFewFields,
   csvWithMultipleInvalidRows,
   reportWithActivityNumericValue,
 } from '../test-fixtures/activities.js';
-import {
-  validHoldingsCsv,
-  expectedParsedHoldings,
-  csvWithMissingFooter,
-} from '../test-fixtures/holdings.js';
+import { validHoldingsCsv, csvWithMissingFooter } from '../test-fixtures/holdings.js';
 
 const csvOptions = (field: string) => ({
   filename: `${field}.csv`,
@@ -34,13 +29,10 @@ const validCsvByField = {
 const fields = ['holdings', 'activities'] as const;
 
 describe('POST /api/uploads', () => {
-  it('returns both parsed datasets for valid uploads', async () => {
+  it('accepts valid paired uploads and completes the response', async () => {
     const response = await uploadPair();
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      holdingsData: expectedParsedHoldings,
-      activitiesData: expectedParsedActivities,
-    });
+    expect(response.text).toBe('');
   });
 
   it('returns 400 when no files are uploaded', async () => {

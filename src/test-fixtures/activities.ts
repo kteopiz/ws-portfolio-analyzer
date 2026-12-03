@@ -1,7 +1,8 @@
-import type { ActivitiesRow } from '../parsers/activities.js';
+import type { Activity } from '../models/portfolio.js';
+import type { ActivitiesCsvRow } from '../parsers/activities.js';
 
 // Synthetic reports only; no personal account data.
-const activityHeaders: (keyof ActivitiesRow)[] = [
+const activityHeaders: (keyof ActivitiesCsvRow)[] = [
   'effective_date',
   'effective_time',
   'settlement_date',
@@ -21,7 +22,7 @@ const activityHeaders: (keyof ActivitiesRow)[] = [
   'net_cash_amount',
 ];
 
-export const validNormalizedActivity: ActivitiesRow = {
+export const validActivityCsvRow: ActivitiesCsvRow = {
   effective_date: '2024-02-29',
   effective_time: '09:30:00',
   settlement_date: '2024-03-01',
@@ -41,9 +42,9 @@ export const validNormalizedActivity: ActivitiesRow = {
   net_cash_amount: -50,
 };
 
-const trade = validNormalizedActivity;
+const trade = validActivityCsvRow;
 
-const sell: ActivitiesRow = {
+const sell: ActivitiesCsvRow = {
   ...trade,
   activity_sub_type: 'SELL',
   description: 'Sale of Demo Company',
@@ -51,7 +52,7 @@ const sell: ActivitiesRow = {
   net_cash_amount: 50,
 };
 
-const dividend: ActivitiesRow = {
+const dividend: ActivitiesCsvRow = {
   ...trade,
   activity_type: 'Dividend',
   activity_sub_type: '-',
@@ -63,7 +64,7 @@ const dividend: ActivitiesRow = {
   net_cash_amount: 1.25,
 };
 
-const moneyMovement: ActivitiesRow = {
+const moneyMovement: ActivitiesCsvRow = {
   ...trade,
   activity_type: 'MoneyMovement',
   activity_sub_type: 'EFT',
@@ -82,7 +83,7 @@ function escapeCell(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
-type ActivityCsvRow = Record<keyof ActivitiesRow, string | number | boolean | null>;
+type ActivityCsvRow = Record<keyof ActivitiesCsvRow, string | number | boolean | null>;
 
 function record(row: ActivityCsvRow, headers = activityHeaders): string {
   return headers.map((field) => escapeCell(String(row[field] ?? ''))).join(',');
@@ -92,8 +93,8 @@ function report(rows: ActivityCsvRow[], headers = activityHeaders): string {
   return [headers.join(','), ...rows.map((row) => record(row, headers))].join('\n');
 }
 
-export const expectedParsedActivities: ActivitiesRow[] = [trade, sell, dividend, moneyMovement];
-export const validActivitiesCsv = report(expectedParsedActivities);
+const activityCsvRows = [trade, sell, dividend, moneyMovement];
+export const validActivitiesCsv = report(activityCsvRows);
 export const csvWithEmptyFile = '';
 export const csvWithWhitespaceOnlyFile = ' \t\n  \n';
 export const csvWithNoActivityData = report([]);
@@ -171,10 +172,71 @@ export const csvWithMultipleInvalidRows = report([
   { ...trade, commission: null, effective_time: '25:00:00' },
 ]);
 
-export const expectedParsedActivitiesWithQuotedFields: ActivitiesRow[] = [
-  { ...trade, description: 'Purchase, including "Demo" shares\nSynthetic second line' },
+const expectedTrade: Activity = {
+  effectiveDate: '2024-02-29',
+  effectiveTime: '09:30:00',
+  settlementDate: '2024-03-01',
+  accountId: 'TEST-ACCOUNT-001',
+  accountName: 'Practice TFSA',
+  accountType: 'TFSA',
+  activityType: 'Trade',
+  activitySubType: 'BUY',
+  description: 'Purchase of Demo Company',
+  direction: 'BUY',
+  symbol: 'DEMO',
+  name: 'Demo Company',
+  currency: 'CAD',
+  quantity: 2.5,
+  unitPrice: 20,
+  commission: 0,
+  netCashAmount: -50,
+};
+
+export const expectedParsedActivities: Activity[] = [
+  expectedTrade,
+  {
+    ...expectedTrade,
+    activitySubType: 'SELL',
+    description: 'Sale of Demo Company',
+    direction: 'SELL',
+    netCashAmount: 50,
+  },
+  {
+    ...expectedTrade,
+    activityType: 'Dividend',
+    activitySubType: '-',
+    description: 'Dividend from Demo Company',
+    settlementDate: '',
+    direction: '',
+    unitPrice: null,
+    commission: null,
+    netCashAmount: 1.25,
+  },
+  {
+    ...expectedTrade,
+    activityType: 'MoneyMovement',
+    activitySubType: 'EFT',
+    description: 'Test deposit',
+    settlementDate: '',
+    direction: '',
+    symbol: '',
+    name: '',
+    quantity: 0,
+    unitPrice: null,
+    commission: null,
+    netCashAmount: 100,
+  },
 ];
-export const csvWithQuotedFields = report(expectedParsedActivitiesWithQuotedFields);
+
+export const expectedParsedActivitiesWithQuotedFields: Activity[] = [
+  {
+    ...expectedTrade,
+    description: 'Purchase, including "Demo" shares\nSynthetic second line',
+  },
+];
+export const csvWithQuotedFields = report([
+  { ...trade, description: 'Purchase, including "Demo" shares\nSynthetic second line' },
+]);
 export const csvWithBlankLines = '\n' + validActivitiesCsv.replaceAll('\n', '\n\n') + '\n';
 export const csvWithCrlf = validActivitiesCsv.replaceAll('\n', '\r\n');
 

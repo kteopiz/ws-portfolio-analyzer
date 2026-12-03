@@ -1,5 +1,5 @@
 import type Papa from 'papaparse';
-import { type ActivitiesRow } from './activities.js';
+import { type ActivitiesCsvRow } from './activities.js';
 
 export type ActivityTimestampIssue = {
   field: 'effective_date' | 'effective_time' | 'settlement_date';
@@ -8,7 +8,7 @@ export type ActivityTimestampIssue = {
 };
 
 export type ActivityFieldIssue = {
-  fields: (keyof ActivitiesRow)[];
+  fields: (keyof ActivitiesCsvRow)[];
   code: 'REQUIRED_FIELD' | 'INVALID_TYPE' | 'UNKNOWN_ACTIVITY_TYPE';
   message: string;
 };

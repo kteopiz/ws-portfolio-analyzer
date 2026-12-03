@@ -61,21 +61,19 @@ test.each([
     message: 'Expected string values for: symbol. Expected finite numeric values for: quantity',
   },
 ])('reports invalid types: $message', ({ overrides, fields, message }) => {
-  expect(validateActivitiesReport([{ ...fixtures.validNormalizedActivity, ...overrides }])).toEqual(
-    [
-      {
-        record: 1,
-        fieldIssues: { fields, code: 'INVALID_TYPE', message },
-        timestampIssues: [],
-      },
-    ],
-  );
+  expect(validateActivitiesReport([{ ...fixtures.validActivityCsvRow, ...overrides }])).toEqual([
+    {
+      record: 1,
+      fieldIssues: { fields, code: 'INVALID_TYPE', message },
+      timestampIssues: [],
+    },
+  ]);
 });
 
 test.each([NaN, Infinity, -Infinity])('rejects non-finite quantity %s', (quantity) => {
-  expect(
-    validateActivitiesReport([{ ...fixtures.validNormalizedActivity, quantity }]),
-  ).toMatchObject([{ record: 1, fieldIssues: { fields: ['quantity'], code: 'INVALID_TYPE' } }]);
+  expect(validateActivitiesReport([{ ...fixtures.validActivityCsvRow, quantity }])).toMatchObject([
+    { record: 1, fieldIssues: { fields: ['quantity'], code: 'INVALID_TYPE' } },
+  ]);
 });
 
 test('parses buys, sells, dividends, and money movements with normalized numeric values', () => {

@@ -1,9 +1,10 @@
 import Papa from 'papaparse';
+import type { Holding, HoldingsReport } from '../models/portfolio.js';
 
 import { formatCsvError, type ParseResult } from './csv-utils.js';
 
 // Wealthsimple holdings columns after numeric conversion by Papa Parse.
-interface HoldingsRow {
+interface HoldingsCsvRow {
   'Account Name': string;
   'Account Type': string;
   'Account Classification': string;
@@ -32,7 +33,7 @@ interface HoldingsDateRow {
   'Account Name': string;
 }
 
-export type HoldingsParseResult = ParseResult<(HoldingsRow | HoldingsDateRow)[]>;
+export type HoldingsParseResult = ParseResult<HoldingsReport>;
 
 type ReportValidation = {
   footerIndex: number | null;
@@ -42,7 +43,7 @@ type ReportValidation = {
   };
 };
 
-const requiredHoldingsFields: (keyof HoldingsRow)[] = [
+const requiredHoldingsFields: (keyof HoldingsCsvRow)[] = [
   'Account Name',
   'Account Type',
   'Account Classification',
@@ -73,7 +74,7 @@ const numericHoldingsFields = {
   'Book Value (Market)': true,
   'Market Value': true,
   'Market Unrealized Returns': true,
-} satisfies Partial<Record<keyof HoldingsRow, boolean>>;
+} satisfies Partial<Record<keyof HoldingsCsvRow, boolean>>;
 
 /**
  * Checks that expected columns contain strings or finite numbers as appropriate.
@@ -82,7 +83,7 @@ const numericHoldingsFields = {
  * @param value - Parsed CSV row to inspect.
  * @returns Whether the value matches the converted holdings row shape.
  */
-export function isHoldingRow(value: unknown): value is HoldingsRow {
+function isHoldingRow(value: unknown): value is HoldingsCsvRow {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -103,7 +104,7 @@ export function isHoldingRow(value: unknown): value is HoldingsRow {
  * @param value - Parsed CSV row to inspect.
  * @returns Whether the row contains a report timestamp to validate.
  */
-export function isHoldingsDateRow(value: unknown): value is HoldingsDateRow {
+function isHoldingsDateRow(value: unknown): value is HoldingsDateRow {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -136,13 +137,39 @@ function isValidReportTimestamp(timestamp: string): boolean {
   return !Number.isNaN(midnight.getTime()) && midnight.toISOString().slice(0, 10) === date;
 }
 
+function normalizeHolding(row: HoldingsCsvRow): Holding {
+  return {
+    accountName: row['Account Name'],
+    accountType: row['Account Type'],
+    accountClassification: row['Account Classification'],
+    accountId: row['Account Number'],
+    symbol: row['Symbol'],
+    exchange: row['Exchange'],
+    mic: row['MIC'],
+    name: row['Name'],
+    securityType: row['Security Type'],
+    quantity: row['Quantity'],
+    positionDirection: row['Position Direction'],
+    marketPrice: row['Market Price'],
+    marketPriceCurrency: row['Market Price Currency'],
+    bookValueCad: row['Book Value (CAD)'],
+    bookValueCurrencyCad: row['Book Value Currency (CAD)'],
+    bookValueMarket: row['Book Value (Market)'],
+    bookValueCurrencyMarket: row['Book Value Currency (Market)'],
+    marketValue: row['Market Value'],
+    marketValueCurrency: row['Market Value Currency'],
+    marketUnrealizedReturns: row['Market Unrealized Returns'],
+    marketUnrealizedReturnsCurrency: row['Market Unrealized Returns Currency'],
+  };
+}
+
 /**
  * Parses a holdings report and selects the first failure to report.
  * Quote and delimiter errors take priority over missing headers. After scanning
  * the rows, the duplicate-footer check takes priority over field-count errors.
  *
  * @param fileBufferString - The decoded text of the uploaded CSV.
- * @returns The parsed rows, including the timestamp footer, or a user-facing
+ * @returns Normalized holdings and separate snapshot metadata, or a user-facing
  * error with any Papa Parse diagnostics.
  */
 export function parseHoldingsFile(fileBufferString: string): HoldingsParseResult {
@@ -150,7 +177,7 @@ export function parseHoldingsFile(fileBufferString: string): HoldingsParseResult
     return { ok: false, diagnostics: [], parsingError: 'The CSV file is empty' };
   }
 
-  const { data, errors, meta } = Papa.parse<HoldingsRow | HoldingsDateRow>(fileBufferString, {
+  const { data, errors, meta } = Papa.parse<HoldingsCsvRow | HoldingsDateRow>(fileBufferString, {
     header: true,
     skipEmptyLines: true,
     dynamicTyping: numericHoldingsFields,
@@ -195,7 +222,19 @@ export function parseHoldingsFile(fileBufferString: string): HoldingsParseResult
     return reject(report.issue.message);
   }
 
-  return { ok: true, data };
+  // Validation guarantees exactly one valid timestamp footer.
+  const timestampRow = data.find(isHoldingsDateRow);
+  if (!timestampRow) {
+    return reject('No date timestamp row exists');
+  }
+
+  return {
+    ok: true,
+    data: {
+      holdings: data.filter(isHoldingRow).map(normalizeHolding),
+      snapshotTimestamp: timestampRow['Account Name'],
+    },
+  };
 }
 
 /**
@@ -206,7 +245,7 @@ export function parseHoldingsFile(fileBufferString: string): HoldingsParseResult
  * absent, and any report issue. The parser uses the index to identify the
  * expected field-count diagnostic for the one-field footer.
  */
-function validateHoldingsReport(rows: (HoldingsRow | HoldingsDateRow)[]): ReportValidation {
+function validateHoldingsReport(rows: (HoldingsCsvRow | HoldingsDateRow)[]): ReportValidation {
   let hasHolding = false;
   let footer: { index: number; timestamp: string } | undefined;
   let malformedIndex: number | undefined;

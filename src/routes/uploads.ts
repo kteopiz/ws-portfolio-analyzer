@@ -1,12 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 
 import { csvUpload } from '../middleware/csv-upload.js';
-import {
-  isHoldingRow,
-  isHoldingsDateRow,
-  parseHoldingsFile,
-  type HoldingsParseResult,
-} from '../parsers/holdings.js';
+import { parseHoldingsFile, type HoldingsParseResult } from '../parsers/holdings.js';
 import { parseActivitiesFile, type ActivitiesParseResult } from '../parsers/activities.js';
 
 import { type ParseError } from 'papaparse';
@@ -104,48 +99,33 @@ uploadRouter.post('/uploads', csvUpload(), (req: Request, res: Response) => {
   // const erros = {};
 
   const holdingToSuffixSymbol = new Map<string, string>();
-  let holdingTimestamp = '';
+
   const currencies = new Map<[string, string], number>();
 
-  holdingsResult.data.forEach((holding) => {
-    if (isHoldingRow(holding)) {
-      const {
-        MIC,
-        Symbol,
-        Name,
-        Quantity,
-        'Security Type': securityType,
-        'Account Number': accountNumber,
-      } = holding;
-      if (securityType === 'CURRENCY') {
-        currencies.set([accountNumber, Symbol], Quantity);
-      } else if (['EQUITY', 'EXCHANGE_TRADED_FUND'].includes(securityType)) {
-        const key = createKey(Symbol, Name);
-        const yahooSuffix = micToYahooSuffix(MIC);
-        if (yahooSuffix === null) {
-          // if unknown MIC flag error to mark it -> want to know
-          // smth error...
-        } else {
-          const symbolWithSuffix = Symbol.endsWith(yahooSuffix) ? Symbol : Symbol + yahooSuffix;
-          holdingToSuffixSymbol.set(key, symbolWithSuffix);
-        }
-      } else {
-        // unknown security type... flag it to so we and user know we cannot/are not using it
+  holdingsResult.data.holdings.forEach((holding) => {
+    const { mic, symbol, name, quantity, securityType, accountId } = holding;
+    if (securityType === 'CURRENCY') {
+      currencies.set([accountId, symbol], quantity);
+    } else if (['EQUITY', 'EXCHANGE_TRADED_FUND'].includes(securityType)) {
+      const key = createKey(symbol, name);
+      const yahooSuffix = micToYahooSuffix(mic);
+      if (yahooSuffix === null) {
+        // if unknown MIC flag error to mark it -> want to know
         // smth error...
+      } else {
+        const symbolWithSuffix = symbol.endsWith(yahooSuffix) ? symbol : symbol + yahooSuffix;
+        holdingToSuffixSymbol.set(key, symbolWithSuffix);
       }
-    } else if (isHoldingsDateRow(holding)) {
-      // TODO: Normalize this to be comparable to activities time stamp
-      holdingTimestamp = holding['Account Name'];
     } else {
-      // defensive programming
-      // smth error... unknown row got through
+      // unknown security type... flag it to so we and user know we cannot/are not using it
+      // smth error...
     }
   });
 
   const unknownSymbols = new Map<string, { symbol: string; name: string }>();
 
   activitiesResult.data.forEach((activity) => {
-    const { symbol, name, activity_type: activityType } = activity;
+    const { symbol, name, activityType } = activity;
 
     // Money movements without a security don't need ticker resolution.
     if (activityType === 'MoneyMovement' && symbol.trim() === '' && name.trim() === '') {
